@@ -1,0 +1,39 @@
+name: Build and publish Docker image
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compilar e testar
+        run: mvn clean package
+
+      - name: Copiar dependências
+        run: mvn dependency:copy-dependencies -DincludeScope=runtime
+
+      - name: Iniciar sessão no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir imagem
+        run: docker build -t leti129774/battleship-game:latest .
+
+      - name: Publicar imagem
+        run: docker push leti129774/battleship-game:latest
