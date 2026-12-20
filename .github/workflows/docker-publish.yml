@@ -49,3 +49,26 @@ jobs:
 
       - name: Gerar documentação Maven e Javadoc
         run: mvn site
+
+  documentation:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gerar documentação
+        run: mvn site
+
+      - name: Guardar documentação
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentacao-battleship
+          path: docs/
+          if-no-files-found: error
