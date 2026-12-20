@@ -1,0 +1,119 @@
+name: Complete CI/CD pipeline
+
+on:
+  push:
+    branches: [main]  
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SONAR_ORG: leti-129774
+  SONAR_PROJECT: leti-129774_DiscoveriesBattleshipGame
+
+jobs:
+  build-test-quality:
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Verificar dependências
+        run: mvn -B dependency:resolve
+
+      - name: Compilar projeto
+        run: mvn -B clean compile
+
+      - name: Executar testes unitários
+        run: mvn -B test
+
+      - name: SonarQube Cloud (Quality Gate)
+        if: ${{ env.SONAR_TOKEN != '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=${{ env.SONAR_ORG }}
+          -Dsonar.projectKey=${{ env.SONAR_PROJECT }}
+          -Dsonar.qualitygate.wait=true
+
+  docker:
+    needs: build-test-quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Gerar JAR e dependências
+        run: |
+          mvn -B package -DskipTests
+          mvn -B dependency:copy-dependencies -DincludeScope=runtime
+
+      - name: Iniciar sessão no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: leti129774
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir imagem
+        run: docker build -t leti129774/battleship-game:latest .
+
+      - name: Publicar imagem
+        run: docker push leti129774/battleship-game:latest
+
+  docs-build:
+    needs: docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Configurar Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Gerar site Maven e Javadoc
+        run: mvn -B site
+
+      - name: Preparar artefacto do Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  docs-deploy:
+    needs: docs-build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
