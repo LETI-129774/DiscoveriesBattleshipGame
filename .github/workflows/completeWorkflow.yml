@@ -2,7 +2,7 @@ name: Complete CI/CD pipeline
 
 on:
   push:
-    branches: [main, pipeline-completa]   # remover pipeline-completa depois de testar
+    branches: [main, pipeline-completa]  
   workflow_dispatch:
 
 permissions:
