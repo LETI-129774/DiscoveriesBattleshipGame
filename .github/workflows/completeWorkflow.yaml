@@ -81,6 +81,11 @@ jobs:
       - name: Publicar imagem
         run: docker push leti129774/battleship-game:latest
 
+      - name: Construir e publicar imagem web
+        run: |
+          docker build -f Dockerfile.web -t leti129774/battleship-game:web .
+          docker push leti129774/battleship-game:web
+
   docs-build:
     needs: docker
     runs-on: ubuntu-latest
