@@ -1,15 +1,56 @@
-name: Build and publish Docker image
+name: Complete CI/CD pipeline
 
 on:
   push:
-    branches:
-      - main
+    branches: [main, pipeline-completa]   # remover pipeline-completa depois de testar
   workflow_dispatch:
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+env:
+  SONAR_ORG: leti-129774
+  SONAR_PROJECT: leti-129774_DiscoveriesBattleshipGame
+
+jobs:
+  build-test-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Verificar dependências
+        run: mvn -B dependency:resolve
+
+      - name: Compilar projeto
+        run: mvn -B clean compile
+
+      - name: Executar testes unitários
+        run: mvn -B test
+
+      - name: SonarQube Cloud (Quality Gate)
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+          -Dsonar.host.url=https://sonarcloud.io
+          -Dsonar.organization=${{ env.SONAR_ORG }}
+          -Dsonar.projectKey=${{ env.SONAR_PROJECT }}
+          -Dsonar.qualitygate.wait=true
+
+  docker:
+    needs: build-test-quality
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -19,21 +60,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
 
-      - name: Verificar dependências
-        run: mvn dependency:resolve
-
-      - name: Compilar projeto
-        run: mvn clean compile
-
-      - name: Executar testes
-        run: mvn test
-
-      - name: Gerar JAR
-        run: mvn package
-
-      - name: Copiar dependências
-        run: mvn dependency:copy-dependencies -DincludeScope=runtime
+      - name: Gerar JAR e dependências
+        run: |
+          mvn -B package -DskipTests
+          mvn -B dependency:copy-dependencies -DincludeScope=runtime
 
       - name: Iniciar sessão no Docker Hub
         uses: docker/login-action@v3
@@ -47,12 +79,9 @@ jobs:
       - name: Publicar imagem
         run: docker push leti129774/battleship-game:latest
 
-      - name: Gerar documentação Maven e Javadoc
-        run: mvn site
-
-  documentation:
+  docs-build:
+    needs: docker
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,13 +91,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: maven
 
-      - name: Gerar documentação
-        run: mvn site
+      - name: Gerar site Maven e Javadoc
+        run: mvn -B site
 
-      - name: Guardar documentação
-        uses: actions/upload-artifact@v7
+      - name: Preparar artefacto do Pages
+        uses: actions/upload-pages-artifact@v4
         with:
-          name: documentacao-battleship
-          path: docs/
-          if-no-files-found: error
+          path: docs
+
+  docs-deploy:
+    needs: docs-build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
