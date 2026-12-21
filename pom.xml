@@ -28,7 +28,7 @@
       </dependency>
     </dependencies>
   </dependencyManagement>
-  
+
   <dependencies>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -43,8 +43,6 @@
       <scope>compile</scope>
     </dependency>
   </dependencies>
-
-  
 
   <build>
     <plugins>
