@@ -20,8 +20,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Compilar e testar
-        run: mvn clean package
+      - name: Verificar dependências
+        run: mvn dependency:resolve
+
+      - name: Compilar projeto
+        run: mvn clean compile
+
+      - name: Executar testes
+        run: mvn test
+
+      - name: Gerar JAR
+        run: mvn package
 
       - name: Copiar dependências
         run: mvn dependency:copy-dependencies -DincludeScope=runtime
@@ -33,6 +42,13 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Construir imagem
+        run: docker build -t leti129774/battleship-game:latest .
+
+      - name: Publicar imagem
+        run: docker push leti129774/battleship-game:latest
+
+      - name: Gerar documentação Maven e Javadoc
+        run: mvn site
         run: docker build -t leti129774/battleship-game:latest .
 
       - name: Publicar imagem
